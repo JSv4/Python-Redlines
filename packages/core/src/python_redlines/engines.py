@@ -105,7 +105,9 @@ class BaseEngine(object):
         if not binary_path.exists():
             self._extract_archive(archive, extract_root)
 
-        if not is_windows:
+        # chmod fails on a read-only filesystem and for a user that does not own the file,
+        # so only attempt it when the binary is not already executable.
+        if not is_windows and not os.access(binary_path, os.X_OK):
             os.chmod(binary_path, 0o755)
 
         return str(binary_path)
