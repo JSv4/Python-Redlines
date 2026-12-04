@@ -47,6 +47,11 @@ output = wrapper.run_redline('AuthorTag', original_bytes, modified_bytes)
 
 In both cases, `output[0]` will contain the byte content of the resulting redline — a .docx with changes as Word tracked changes.
 
+If either document already carries pending tracked changes, `run_redline` emits a
+`PendingRevisionsWarning`: the comparison accepts those changes first, so the redline does not
+keep them as the earlier reviewer's changes. See
+[Documents that already carry tracked changes](https://github.com/JSv4/Python-Redlines#documents-that-already-carry-tracked-changes).
+
 ### Step 3: Handle the Output
 
 Process or save the output as needed. For example, to save the redline output to a file:

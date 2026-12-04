@@ -242,6 +242,38 @@ captured stderr and stdout; existing handlers can still access `returncode`,
 See the [Quick Start](#quick-start) above for a minimal example, or the
 [quickstart guide](docs/quickstart.md) for a step-by-step walkthrough.
 
+### Documents that already carry tracked changes
+
+Both engines compare the two documents as if every pending tracked change in them had been
+accepted. So if either document still carries another reviewer's
+unaccepted insertions, deletions or formatting changes, the redline does not keep them as that
+reviewer's tracked changes. Changes both documents share become plain text, a pending deletion
+in both disappears entirely, and any difference that remains is marked under your author tag.
+For example, a fee change pending in the original and absent from the modified document shows up
+as *your* change reverting it.
+
+`run_redline` warns before this happens. A `PendingRevisionsWarning` names the document, and the
+parts of it (body, headers, footers, footnotes, endnotes, styles), that hold pending changes:
+
+```text
+PendingRevisionsWarning: Pending tracked changes found in the original document
+(word/document.xml, word/header1.xml). DocxodusEngine accepts every pending change in both
+documents before comparing them, ...
+```
+
+If the earlier review history matters, accept or reject those changes yourself before comparing.
+If it doesn't, silence the warning:
+
+```python
+import warnings
+from python_redlines import PendingRevisionsWarning
+
+warnings.filterwarnings("ignore", category=PendingRevisionsWarning)
+```
+
+`DocxodusEngine` returns byte-identical inputs untouched, pending changes included, so it does
+not warn for those.
+
 ## Comparison Settings (DocxodusEngine only)
 
 `DocxodusEngine` supports fine-grained control over the comparison via keyword arguments to

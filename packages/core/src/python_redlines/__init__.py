@@ -8,6 +8,7 @@ from .engines import (
     DocxodusEngine,
     EngineExecutionError,
     EngineNotInstalledError,
+    PendingRevisionsWarning,
     XmlPowerToolsEngine,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "DocxodusEngine",
     "EngineExecutionError",
     "EngineNotInstalledError",
+    "PendingRevisionsWarning",
     "__version__",
 ]
