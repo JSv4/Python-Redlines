@@ -1,8 +1,8 @@
 """Inputs that already carry pending tracked changes (issue #41).
 
-Both engines accept every pending change in both documents before comparing them, as
-Word's Compare does, so the redline does not carry those changes over as tracked
-changes by their original authors. run_redline warns when that is about to happen.
+Both engines accept every pending change in both documents before comparing them, so
+the redline does not carry those changes over as tracked changes by their original
+authors. run_redline warns when that is about to happen.
 """
 import io
 import re

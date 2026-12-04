@@ -29,9 +29,8 @@ class EngineNotInstalledError(ImportError):
 class PendingRevisionsWarning(UserWarning):
     """An input document carries pending tracked changes that the comparison will accept.
 
-    Both engines compare the accepted view of each document, as Word's Compare does, so
-    the redline does not carry those changes over as tracked changes by their original
-    authors. Silence it with ``warnings.filterwarnings("ignore", category=PendingRevisionsWarning)``.
+    Both engines compare the accepted view of each document, so the redline does not carry
+    those changes over as tracked changes by their original authors. Silence it with ``warnings.filterwarnings("ignore", category=PendingRevisionsWarning)``.
     """
 
 
@@ -350,8 +349,8 @@ class BaseEngine(object):
         where = ' and the '.join(f"{side} document ({', '.join(parts)})" for side, parts in found)
         warnings.warn(
             f"Pending tracked changes found in the {where}. {type(self).__name__} accepts every "
-            "pending change in both documents before comparing them, as Word's Compare does, so "
-            "the redline does not carry them over as tracked changes by their original authors. "
+            "pending change in both documents before comparing them, so the redline does not "
+            "carry them over as tracked changes by their original authors. "
             "Accept or reject them before comparing if that history matters.",
             PendingRevisionsWarning,
             stacklevel=3,

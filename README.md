@@ -245,7 +245,7 @@ See the [Quick Start](#quick-start) above for a minimal example, or the
 ### Documents that already carry tracked changes
 
 Both engines compare the two documents as if every pending tracked change in them had been
-accepted, as Word's Compare does. So if either document still carries another reviewer's
+accepted. So if either document still carries another reviewer's
 unaccepted insertions, deletions or formatting changes, the redline does not keep them as that
 reviewer's tracked changes. Changes both documents share become plain text, a pending deletion
 in both disappears entirely, and any difference that remains is marked under your author tag.
