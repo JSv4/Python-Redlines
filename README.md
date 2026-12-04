@@ -45,8 +45,9 @@ with open("redline.docx", "wb") as f:
 That's the whole thing. The rest of this README covers the other engines, comparison
 settings, and how the packages are built and distributed.
 
-Version 3.0.0 bundles Docxodus v17.0.0. Its comparison output can differ from
-2.0.0; see [Upgrading to 3.0.0](#upgrading-to-300) before updating an existing deployment.
+Version 3.1.0 bundles Docxodus v17.0.0, the same engine as 3.0.0, and warns when a document
+already carries tracked changes; see [Upgrading to 3.1.0](#upgrading-to-310). Comparison output
+differs from 2.0.0; see [Upgrading to 3.0.0](#upgrading-to-300) before updating an older deployment.
 
 ### ⚠️ Breaking in 1.0.0: `WmlComparer` is gone; DocxDiff is the only algorithm
 
@@ -167,7 +168,7 @@ argument raises `ValueError`.
 ### 1. `DocxodusEngine` — the default
 
 **[Docxodus](https://github.com/JSv4/Docxodus)** is an actively-maintained .NET 10.0 document
-toolchain. Python-Redlines 3.0.0 bundles Docxodus v17.0.0. Its `DocxDiff` algorithm
+toolchain. Python-Redlines 3.1.0 bundles Docxodus v17.0.0. Its `DocxDiff` algorithm
 models the document as an intermediate representation rather than a stream of runs,
 which lets it attribute a change to the exact paragraph, cell, row, or section it touched:
 
@@ -338,6 +339,28 @@ The 0.3.0-era warning that `detect_moves=True` needed `simplify_move_markup=True
 "unreadable content" dialog applied to `WmlComparer`'s move markup. It does not apply here —
 `DocxDiff` emits move markup natively and has no such mitigation, because it needs none.
 
+## Upgrading to 3.1.0
+
+3.1.0 bundles the same engine as 3.0.0, Docxodus v17.0.0, so comparison output is unchanged.
+If upgrading from 2.0.0 or earlier, also follow [Upgrading to 3.0.0](#upgrading-to-300), but
+install 3.1.0 rather than 3.0.0.
+
+1. **Install the matching wrapper and engine through the extra:**
+
+   ```bash
+   pip install --upgrade 'python-redlines[docxodus]==3.1.0'
+   ```
+
+   Update lockfiles or separately pinned companions to 3.1.0 as well.
+2. **Expect a `PendingRevisionsWarning`** when either document carries pending tracked changes,
+   which the comparison accepts before comparing; see
+   [Documents that already carry tracked changes](#documents-that-already-carry-tracked-changes).
+   A test suite that turns warnings into errors (`-W error`, or pytest's
+   `filterwarnings = error`) now fails on such documents unless it filters the category.
+3. **Engines start from a read-only cache.** An engine binary that is already extracted and
+   executable is no longer `chmod`ed each time an engine is constructed. That call failed on a
+   read-only filesystem, and for a user who does not own the binary, as in OpenShift containers.
+
 ## Upgrading to 3.0.0
 
 3.0.0 bundles Docxodus v17.0.0, up from v14.1.0. The major version makes the change in
@@ -376,7 +399,7 @@ setting is new.
 5. **Consider `minimum_anchor_word_count=2`** if your documents number their entries on
    separate lines; see [Numbered entries](#numbered-entries). It needs the 3.0.0 engine.
 
-If upgrading from 1.0.0 or earlier, also review the migration notes below, but use 3.0.0 for their installation commands and companion version pins.
+If upgrading from 1.0.0 or earlier, also review the migration notes below, but use 3.1.0 for their installation commands and companion version pins.
 
 ## Upgrading to 2.0.0
 
