@@ -342,7 +342,8 @@ The 0.3.0-era warning that `detect_moves=True` needed `simplify_move_markup=True
 ## Upgrading to 3.1.0
 
 3.1.0 bundles the same engine as 3.0.0, Docxodus v17.0.0, so comparison output is unchanged.
-If upgrading from 2.0.0 or earlier, also follow [Upgrading to 3.0.0](#upgrading-to-300).
+If upgrading from 2.0.0 or earlier, also follow [Upgrading to 3.0.0](#upgrading-to-300), but
+install 3.1.0 rather than 3.0.0.
 
 1. **Install the matching wrapper and engine through the extra:**
 
