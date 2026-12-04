@@ -1,7 +1,6 @@
 import filecmp
 import importlib.metadata
 import importlib.resources
-import io
 import logging
 import os
 import platform
@@ -11,9 +10,10 @@ import tarfile
 import tempfile
 import warnings
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Optional, Tuple, Union
-from xml.etree import ElementTree
+from xml.parsers import expat
 
 import platformdirs
 
@@ -41,9 +41,10 @@ _W_NAMESPACES = (
 )
 
 # Every element that records a pending tracked change: insertions, deletions, moves,
-# formatting changes, and table-structure changes.
+# formatting changes, and table-structure changes. Tags are written as expat reports them
+# with namespace_separator='}': 'namespace}local'.
 _REVISION_TAGS = frozenset(
-    f'{{{namespace}}}{name}'
+    f'{namespace}}}{name}'
     for namespace in _W_NAMESPACES
     for name in (
         'ins', 'del', 'moveFrom', 'moveTo',
@@ -55,7 +56,7 @@ _REVISION_TAGS = frozenset(
     )
 )
 
-_RELATIONSHIP_TAG = '{http://schemas.openxmlformats.org/package/2006/relationships}Relationship'
+_RELATIONSHIP_TAG = 'http://schemas.openxmlformats.org/package/2006/relationships}Relationship'
 
 # Relationship types, by their last segment (transitional and Strict share it), of the
 # parts related to the main document whose revisions Docxodus accepts before comparing.
@@ -63,48 +64,70 @@ _RELATIONSHIP_TAG = '{http://schemas.openxmlformats.org/package/2006/relationshi
 _ACCEPTED_STORY_TYPES = ('header', 'footer', 'footnotes', 'endnotes', 'styles')
 
 
-def _iter_part(package: zipfile.ZipFile, name: str):
-    """Stream the elements of one XML part as they start, keeping memory flat.
+# What reading or parsing one part of a damaged package can raise: a missing part
+# (KeyError), a DTD (ValueError, below), a bad CRC or truncated data, an unsupported or
+# encrypted member, or malformed XML. Each is confined to its part, so one bad part does
+# not hide pending changes in the others.
+_UNREADABLE_PART = (KeyError, ValueError, EOFError, RuntimeError, NotImplementedError,
+                    zlib.error, zipfile.BadZipFile, expat.ExpatError)
 
-    Raises KeyError for a missing part and ValueError for one with a DTD: a .docx may
-    not contain a DTD, and expanding its entities is how an entity bomb works.
+
+class _StopParsing(Exception):
+    """Raised from a parser callback once a part has answered the question."""
+
+
+def _parse_part(package: zipfile.ZipFile, name: str, on_start) -> None:
+    """Stream one XML part through expat, calling ``on_start(tag, attributes)`` at each
+    element start, with *tag* written ``namespace}local``.
+
+    Raises ValueError for a part with a DTD, in whatever encoding: a .docx may not
+    contain one, and expanding its entities is how an entity bomb works.
     """
-    data = package.read(name)
-    if b'<!DOCTYPE' in data:
+    def refuse_dtd(*_):
         raise ValueError(f'{name} contains a DTD')
-    for event, element in ElementTree.iterparse(io.BytesIO(data), events=('start', 'end')):
-        if event == 'start':
-            yield element
-        else:
-            element.clear()
+
+    parser = expat.ParserCreate(namespace_separator='}')
+    parser.StartDoctypeDeclHandler = refuse_dtd
+    parser.StartElementHandler = on_start
+    with package.open(name) as stream:
+        parser.ParseFile(stream)
 
 
 def _related_parts(package: zipfile.ZipFile, source: str, types) -> list:
     """Names of the parts *source* ('' for the package itself) relates with one of *types*."""
     folder, name = posixpath.split(source)
     parts = []
-    try:
-        for element in _iter_part(package, posixpath.join(folder, '_rels', f'{name}.rels')):
-            if (element.tag != _RELATIONSHIP_TAG
-                    or element.get('Type', '').rsplit('/', 1)[-1] not in types
-                    or element.get('TargetMode') == 'External'):
-                continue
-            target = element.get('Target', '')
+
+    def collect(tag, attributes):
+        if (tag == _RELATIONSHIP_TAG
+                and attributes.get('Type', '').rsplit('/', 1)[-1] in types
+                and attributes.get('TargetMode') != 'External'):
+            target = attributes.get('Target', '')
             parts.append(target.lstrip('/') if target.startswith('/')
                          else posixpath.normpath(posixpath.join(folder, target)))
-    except KeyError:
-        pass  # No relationships part: nothing is related.
+
+    try:
+        _parse_part(package, posixpath.join(folder, '_rels', f'{name}.rels'), collect)
+    except _UNREADABLE_PART:
+        # No relationships part, or a damaged one: keep whatever was read before it failed.
+        logger.debug("Could not read the relationships of %r", source, exc_info=True)
     return parts
 
 
 def _has_pending_revision(package: zipfile.ZipFile, name: str) -> bool:
+    def stop_at_revision(tag, _attributes):
+        if tag in _REVISION_TAGS:
+            raise _StopParsing
+
     try:
-        return any(element.tag in _REVISION_TAGS for element in _iter_part(package, name))
-    except (KeyError, ValueError, ElementTree.ParseError):
+        _parse_part(package, name, stop_at_revision)
+    except _StopParsing:
+        return True
+    except _UNREADABLE_PART:
         # A part the package names but cannot supply or parse: skip it, and let the
         # engine report it if it matters.
         logger.debug("Could not check part %s for pending tracked changes", name, exc_info=True)
-        return False
+    return False
 
 
 def _pending_revision_parts(path) -> list:
@@ -122,8 +145,8 @@ def _pending_revision_parts(path) -> list:
                        for story in _related_parts(package, main, _ACCEPTED_STORY_TYPES)]
             return [name for name in dict.fromkeys(main_parts + stories)
                     if _has_pending_revision(package, name)]
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile, ElementTree.ParseError):
-        logger.debug("Could not check %s for pending tracked changes", path, exc_info=True)
+    except (OSError, ValueError, zipfile.BadZipFile):
+        logger.debug("Could not open %s to check it for pending tracked changes", path, exc_info=True)
         return []
 
 

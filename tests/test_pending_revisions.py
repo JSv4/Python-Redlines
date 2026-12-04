@@ -150,13 +150,40 @@ def test_a_file_that_is_not_a_docx_reports_nothing(tmp_path, data):
     assert _pending_revision_parts(write(tmp_path, "doc.docx", data)) == []
 
 
-def test_a_part_with_a_dtd_is_skipped(tmp_path):
-    """A .docx may not contain a DTD, and expanding one is how an entity bomb works."""
+@pytest.mark.parametrize("encoding", ["UTF-8", "UTF-16"])
+def test_a_part_with_a_dtd_is_skipped(tmp_path, encoding):
+    """A .docx may not contain a DTD, and expanding one is how an entity bomb works.
+    The check must not depend on the part's encoding."""
     docx = build_docx([INSERTION])
-    document = zipfile.ZipFile(io.BytesIO(docx)).read("word/document.xml")
-    with_dtd = document.replace(b"<w:document", b'<!DOCTYPE w:document [<!ENTITY a "aaaa">]><w:document', 1)
-    docx = rewrite(docx, replace={"word/document.xml": with_dtd})
+    document = zipfile.ZipFile(io.BytesIO(docx)).read("word/document.xml").decode()
+    with_dtd = (document.replace('encoding="UTF-8"', f'encoding="{encoding}"', 1)
+                .replace("<w:document", '<!DOCTYPE w:document [<!ENTITY a "aaaa">]><w:document', 1))
+    docx = rewrite(docx, replace={"word/document.xml": with_dtd.encode(encoding.lower())})
     assert _pending_revision_parts(write(tmp_path, "doc.docx", docx)) == []
+
+
+def test_a_utf16_part_is_checked(tmp_path):
+    """The control for the case above: UTF-16 without a DTD is read like any other part."""
+    docx = build_docx([INSERTION])
+    document = zipfile.ZipFile(io.BytesIO(docx)).read("word/document.xml").decode()
+    utf16 = document.replace('encoding="UTF-8"', 'encoding="UTF-16"', 1).encode("utf-16")
+    docx = rewrite(docx, replace={"word/document.xml": utf16})
+    assert _pending_revision_parts(write(tmp_path, "doc.docx", docx)) == ["word/document.xml"]
+
+
+def test_unreadable_relationships_do_not_hide_the_main_document(tmp_path):
+    docx = rewrite(build_docx([INSERTION], header=DELETION),
+                   replace={"word/_rels/document.xml.rels": b"<Relationships"})
+    assert _pending_revision_parts(write(tmp_path, "doc.docx", docx)) == ["word/document.xml"]
+
+
+def test_a_corrupt_story_part_does_not_hide_the_others(tmp_path):
+    """A part whose stored bytes fail their CRC check is skipped like a missing one."""
+    docx = build_docx([INSERTION], header=PLAIN, endnotes=DELETION)
+    assert docx.count(b"Plain text.") == 1  # the header's text, stored uncompressed
+    docx = docx.replace(b"Plain text.", b"Plain_text.")
+    assert sorted(_pending_revision_parts(write(tmp_path, "doc.docx", docx))) == [
+        "word/document.xml", "word/endnotes.xml"]
 
 
 # --- The warning from run_redline ---
