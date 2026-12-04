@@ -93,6 +93,14 @@ python -m build --wheel packages/docxodus      # needs an archive in _binaries/ 
    output scratch file uses `mkstemp`, not `NamedTemporaryFile(delete=False).name`, which
    leaked an unclosed file object (issue #30).
 
+   `BaseEngine.run_redline` emits `PendingRevisionsWarning` (issue #41) when either input
+   carries pending tracked changes in the parts both engines accept before comparing: the
+   main document and its headers, footers, footnotes, endnotes and styles, found by walking
+   relationships rather than guessing part names. `DocxodusEngine` is exempt for byte-identical
+   inputs, which Docxodus returns untouched (JSv4/Docxodus#1894). `tests/test_pending_revisions.py`
+   pins that against the bundled binary, so after a submodule bump a failure there means the
+   exemption has to go.
+
 2. **Binary packages** ship one platform archive under
    `src/<pkg>/_binaries/<rid>.tar.gz` (or `.zip` for Windows). The archive is
    gitignored; CI builds it. The hatchling build hook `hatch_build.py` reads which

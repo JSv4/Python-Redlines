@@ -1,8 +1,11 @@
+import filecmp
 import importlib.metadata
 import importlib.resources
+import io
 import logging
 import os
 import platform
+import posixpath
 import subprocess
 import tarfile
 import tempfile
@@ -10,6 +13,7 @@ import warnings
 import zipfile
 from pathlib import Path
 from typing import Optional, Tuple, Union
+from xml.etree import ElementTree
 
 import platformdirs
 
@@ -20,6 +24,107 @@ logger = logging.getLogger(__name__)
 
 class EngineNotInstalledError(ImportError):
     """Raised when an engine is used but its binary package is not installed."""
+
+
+class PendingRevisionsWarning(UserWarning):
+    """An input document carries pending tracked changes that the comparison will accept.
+
+    Both engines compare the accepted view of each document, as Word's Compare does, so
+    the redline does not carry those changes over as tracked changes by their original
+    authors. Silence it with ``warnings.filterwarnings("ignore", category=PendingRevisionsWarning)``.
+    """
+
+
+_W_NAMESPACES = (
+    'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+    'http://purl.oclc.org/ooxml/wordprocessingml/main',  # Strict
+)
+
+# Every element that records a pending tracked change: insertions, deletions, moves,
+# formatting changes, and table-structure changes.
+_REVISION_TAGS = frozenset(
+    f'{{{namespace}}}{name}'
+    for namespace in _W_NAMESPACES
+    for name in (
+        'ins', 'del', 'moveFrom', 'moveTo',
+        'rPrChange', 'pPrChange', 'sectPrChange', 'numberingChange',
+        'tblPrChange', 'tblPrExChange', 'tblGridChange', 'trPrChange', 'tcPrChange',
+        'cellIns', 'cellDel', 'cellMerge',
+        'customXmlInsRangeStart', 'customXmlDelRangeStart',
+        'customXmlMoveFromRangeStart', 'customXmlMoveToRangeStart',
+    )
+)
+
+_RELATIONSHIP_TAG = '{http://schemas.openxmlformats.org/package/2006/relationships}Relationship'
+
+# Relationship types, by their last segment (transitional and Strict share it), of the
+# parts related to the main document whose revisions Docxodus accepts before comparing.
+# It leaves the comments and glossary parts' own revisions in place.
+_ACCEPTED_STORY_TYPES = ('header', 'footer', 'footnotes', 'endnotes', 'styles')
+
+
+def _iter_part(package: zipfile.ZipFile, name: str):
+    """Stream the elements of one XML part as they start, keeping memory flat.
+
+    Raises KeyError for a missing part and ValueError for one with a DTD: a .docx may
+    not contain a DTD, and expanding its entities is how an entity bomb works.
+    """
+    data = package.read(name)
+    if b'<!DOCTYPE' in data:
+        raise ValueError(f'{name} contains a DTD')
+    for event, element in ElementTree.iterparse(io.BytesIO(data), events=('start', 'end')):
+        if event == 'start':
+            yield element
+        else:
+            element.clear()
+
+
+def _related_parts(package: zipfile.ZipFile, source: str, types) -> list:
+    """Names of the parts *source* ('' for the package itself) relates with one of *types*."""
+    folder, name = posixpath.split(source)
+    parts = []
+    try:
+        for element in _iter_part(package, posixpath.join(folder, '_rels', f'{name}.rels')):
+            if (element.tag != _RELATIONSHIP_TAG
+                    or element.get('Type', '').rsplit('/', 1)[-1] not in types
+                    or element.get('TargetMode') == 'External'):
+                continue
+            target = element.get('Target', '')
+            parts.append(target.lstrip('/') if target.startswith('/')
+                         else posixpath.normpath(posixpath.join(folder, target)))
+    except KeyError:
+        pass  # No relationships part: nothing is related.
+    return parts
+
+
+def _has_pending_revision(package: zipfile.ZipFile, name: str) -> bool:
+    try:
+        return any(element.tag in _REVISION_TAGS for element in _iter_part(package, name))
+    except (KeyError, ValueError, ElementTree.ParseError):
+        # A part the package names but cannot supply or parse: skip it, and let the
+        # engine report it if it matters.
+        logger.debug("Could not check part %s for pending tracked changes", name, exc_info=True)
+        return False
+
+
+def _pending_revision_parts(path) -> list:
+    """The parts of the .docx at *path* that hold pending tracked changes the engines
+    accept before comparing: the main document and its headers, footers, footnotes,
+    endnotes and styles.
+
+    Returns an empty list for anything that is not a readable .docx; the engine then
+    reports the problem itself.
+    """
+    try:
+        with zipfile.ZipFile(path) as package:
+            main_parts = _related_parts(package, '', ('officeDocument',))
+            stories = [story for main in main_parts
+                       for story in _related_parts(package, main, _ACCEPTED_STORY_TYPES)]
+            return [name for name in dict.fromkeys(main_parts + stories)
+                    if _has_pending_revision(package, name)]
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile, ElementTree.ParseError):
+        logger.debug("Could not check %s for pending tracked changes", path, exc_info=True)
+        return []
 
 
 class EngineExecutionError(subprocess.CalledProcessError):
@@ -69,6 +174,10 @@ class BaseEngine(object):
     BINARY_PACKAGE: str = NotImplemented
     BINARY_BASE_NAME: str = NotImplemented
     EXTRA_NAME: str = NotImplemented
+
+    # Whether the engine hands byte-identical inputs back untouched, pending tracked
+    # changes included, instead of comparing them.
+    _RETURNS_IDENTICAL_INPUTS_UNCHANGED = False
 
     def __init__(self, target_path: Optional[str] = None):
         self.target_path = target_path
@@ -160,6 +269,10 @@ class BaseEngine(object):
         A nonzero engine exit raises EngineExecutionError (a CalledProcessError
         subclass) with captured stderr and stdout included in its message.
 
+        If either document carries pending tracked changes, a PendingRevisionsWarning
+        names it: the engine accepts those changes before comparing, so the redline
+        does not keep them as tracked changes by their original authors.
+
         Additional keyword arguments are passed to _build_command() for engine-specific
         options. DocxodusEngine supports: case_insensitive, detect_moves,
         move_similarity_threshold, move_minimum_word_count, minimum_anchor_word_count,
@@ -180,6 +293,7 @@ class BaseEngine(object):
             modified_path = self._as_path(modified, scratch_files)
 
             command = self._build_command(author_tag, original_path, modified_path, target_path, **kwargs)
+            self._warn_about_pending_revisions(original_path, modified_path)
 
             # Capture stdout and stderr
             try:
@@ -198,6 +312,27 @@ class BaseEngine(object):
 
         finally:
             self._cleanup_temp_files(scratch_files)
+
+    def _warn_about_pending_revisions(self, original_path, modified_path):
+        """Tell the caller that the comparison will accept the inputs' pending tracked
+        changes (issue #41). Called from run_redline, so stacklevel 3 is the caller."""
+        found = [(side, parts)
+                 for side, path in (('original', original_path), ('modified', modified_path))
+                 if (parts := _pending_revision_parts(path))]
+        if not found:
+            return
+        if self._RETURNS_IDENTICAL_INPUTS_UNCHANGED and filecmp.cmp(original_path, modified_path, shallow=False):
+            return
+
+        where = ' and the '.join(f"{side} document ({', '.join(parts)})" for side, parts in found)
+        warnings.warn(
+            f"Pending tracked changes found in the {where}. {type(self).__name__} accepts every "
+            "pending change in both documents before comparing them, as Word's Compare does, so "
+            "the redline does not carry them over as tracked changes by their original authors. "
+            "Accept or reject them before comparing if that history matters.",
+            PendingRevisionsWarning,
+            stacklevel=3,
+        )
 
     def _as_path(self, document, scratch_files):
         """Return a filesystem path for *document*, writing bytes out if needed.
@@ -250,6 +385,11 @@ class DocxodusEngine(BaseEngine):
     BINARY_PACKAGE = 'python_redlines_docxodus'
     BINARY_BASE_NAME = 'redline'
     EXTRA_NAME = 'docxodus'
+
+    # Docxodus skips the comparison for byte-identical inputs and returns the document
+    # as it came, pending changes and all (JSv4/Docxodus#1894), so there is nothing to
+    # warn about. tests/test_pending_revisions.py pins this against the bundled binary.
+    _RETURNS_IDENTICAL_INPUTS_UNCHANGED = True
 
     # Settings that died with WmlComparer in Docxodus v11.0.0. They are rejected
     # rather than dropped, because dropping them would not be a breaking change
