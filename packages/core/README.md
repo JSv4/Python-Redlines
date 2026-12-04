@@ -37,6 +37,11 @@ version as the wrapper. For older releases, pin both packages explicitly (for
 example, `python-redlines[docxodus]==0.3.0` and
 `python-redlines-docxodus==0.3.0`). Existing published metadata is unchanged.
 
+3.1.0 keeps the 3.0.0 engine. It adds `PendingRevisionsWarning`, emitted when an
+input document carries pending tracked changes that the comparison will accept, and
+an engine now starts from a binary extracted ahead of time onto a read-only
+filesystem. See [Upgrading to 3.1.0](https://github.com/JSv4/Python-Redlines#upgrading-to-310).
+
 3.0.0 bundles Docxodus v17.0.0 and adds one setting, `minimum_anchor_word_count`.
 Existing call signatures and settings are unchanged from 2.0.0, but comparison markup
 and revision counts can differ, and some very deeply nested documents are now refused.

@@ -84,6 +84,8 @@ algorithm they configured — see
 
 ### See also
 
+- [Upgrading to 3.1.0](https://github.com/JSv4/Python-Redlines#upgrading-to-310) —
+  the pending-tracked-changes warning and engines on read-only filesystems
 - [Upgrading to 3.0.0](https://github.com/JSv4/Python-Redlines#upgrading-to-300) —
   engine output changes, a new comparison setting and refused documents
 - [How to compare two Word documents programmatically in Python](tutorials/how-to-compare-word-documents-python.md) —
