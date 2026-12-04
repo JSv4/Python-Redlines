@@ -66,9 +66,9 @@ _ACCEPTED_STORY_TYPES = ('header', 'footer', 'footnotes', 'endnotes', 'styles')
 
 # What reading or parsing one part of a damaged package can raise: a missing part
 # (KeyError), a DTD (ValueError, below), a bad CRC or truncated data, an unsupported or
-# encrypted member, or malformed XML. Each is confined to its part, so one bad part does
-# not hide pending changes in the others.
-_UNREADABLE_PART = (KeyError, ValueError, EOFError, RuntimeError, NotImplementedError,
+# encrypted member, malformed XML, or an encoding Python does not know (LookupError).
+# Each is confined to its part, so one bad part does not hide pending changes in the others.
+_UNREADABLE_PART = (KeyError, ValueError, LookupError, EOFError, RuntimeError, NotImplementedError,
                     zlib.error, zipfile.BadZipFile, expat.ExpatError)
 
 

@@ -171,6 +171,14 @@ def test_a_utf16_part_is_checked(tmp_path):
     assert _pending_revision_parts(write(tmp_path, "doc.docx", docx)) == ["word/document.xml"]
 
 
+def test_a_part_in_an_unknown_encoding_does_not_hide_the_others(tmp_path):
+    """Expat raises LookupError, not a parse error, for an encoding Python doesn't know."""
+    docx = build_docx([INSERTION], header=DELETION)
+    header = zipfile.ZipFile(io.BytesIO(docx)).read("word/header1.xml")
+    docx = rewrite(docx, replace={"word/header1.xml": header.replace(b'encoding="UTF-8"', b'encoding="x-no-such-codec"', 1)})
+    assert _pending_revision_parts(write(tmp_path, "doc.docx", docx)) == ["word/document.xml"]
+
+
 def test_unreadable_relationships_do_not_hide_the_main_document(tmp_path):
     docx = rewrite(build_docx([INSERTION], header=DELETION),
                    replace={"word/_rels/document.xml.rels": b"<Relationships"})
