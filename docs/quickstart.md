@@ -84,6 +84,8 @@ algorithm they configured — see
 
 ### See also
 
+- [Upgrading to 3.1.1](https://github.com/JSv4/Python-Redlines#upgrading-to-311) —
+  engines that no longer need the platform archive once the binary is extracted
 - [Upgrading to 3.1.0](https://github.com/JSv4/Python-Redlines#upgrading-to-310) —
   the pending-tracked-changes warning and engines on read-only filesystems
 - [Upgrading to 3.0.0](https://github.com/JSv4/Python-Redlines#upgrading-to-300) —
