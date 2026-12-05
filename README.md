@@ -360,7 +360,7 @@ comparison output is unchanged. If upgrading from 3.0.0 or earlier, also follow
    45 MB for Docxodus on linux-x64), as long as the runtime finds the binary where the build put
    it. By default an engine extracts into the current user's cache directory (on Linux, under
    `XDG_CACHE_HOME` or `HOME`), so an image that builds as root and runs as another user looks
-   somewhere else at runtime. Pass the same `target_path` in both places, in a directory the
+   somewhere else at runtime. Pass the same absolute `target_path` in both places, in a directory the
    runtime user can read and execute from:
 
    ```python

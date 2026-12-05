@@ -39,7 +39,7 @@ example, `python-redlines[docxodus]==0.3.0` and
 
 3.1.1 keeps the 3.0.0 engine. An engine whose binary is already extracted no longer
 needs the companion package's platform archive, so an image that extracts the engine
-at build time can delete it. Pass the same `target_path` to the engine at build time
+at build time can delete it. Pass the same absolute `target_path` to the engine at build time
 and at runtime, because the default cache directory depends on the user. See
 [Upgrading to 3.1.1](https://github.com/JSv4/Python-Redlines#upgrading-to-311).
 
