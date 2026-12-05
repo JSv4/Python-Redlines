@@ -223,17 +223,18 @@ class BaseEngine(object):
                 f"Install it with:  pip install python-redlines[{self.EXTRA_NAME}]"
             ) from exc
 
-        archive = package_root / '_binaries' / archive_name
-        if not archive.is_file():
-            raise EngineNotInstalledError(
-                f"{type(self).__name__}: '{self.BINARY_PACKAGE}' is installed but contains "
-                f"no binary for platform '{rid}'. The wheel may target a different platform."
-            )
-
         extract_root = self._extraction_root() / rid
         binary_path = extract_root / binary_name
 
+        # The archive is only needed to extract, so an image that already holds the
+        # extracted binary can drop it.
         if not binary_path.exists():
+            archive = package_root / '_binaries' / archive_name
+            if not archive.is_file():
+                raise EngineNotInstalledError(
+                    f"{type(self).__name__}: '{self.BINARY_PACKAGE}' is installed but contains "
+                    f"no binary for platform '{rid}'. The wheel may target a different platform."
+                )
             self._extract_archive(archive, extract_root)
 
         # chmod fails on a read-only filesystem and for a user that does not own the file,
