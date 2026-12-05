@@ -45,9 +45,11 @@ with open("redline.docx", "wb") as f:
 That's the whole thing. The rest of this README covers the other engines, comparison
 settings, and how the packages are built and distributed.
 
-Version 3.1.0 bundles Docxodus v17.0.0, the same engine as 3.0.0, and warns when a document
-already carries tracked changes; see [Upgrading to 3.1.0](#upgrading-to-310). Comparison output
-differs from 2.0.0; see [Upgrading to 3.0.0](#upgrading-to-300) before updating an older deployment.
+Version 3.1.1 bundles Docxodus v17.0.0, the same engine as 3.0.0. It no longer needs the engine
+archive once the binary is extracted; see [Upgrading to 3.1.1](#upgrading-to-311). Since 3.1.0 the library
+warns when a document already carries tracked changes; see [Upgrading to 3.1.0](#upgrading-to-310).
+Comparison output differs from 2.0.0; see [Upgrading to 3.0.0](#upgrading-to-300) before updating
+an older deployment.
 
 ### ⚠️ Breaking in 1.0.0: `WmlComparer` is gone; DocxDiff is the only algorithm
 
@@ -168,7 +170,7 @@ argument raises `ValueError`.
 ### 1. `DocxodusEngine` — the default
 
 **[Docxodus](https://github.com/JSv4/Docxodus)** is an actively-maintained .NET 10.0 document
-toolchain. Python-Redlines 3.1.0 bundles Docxodus v17.0.0. Its `DocxDiff` algorithm
+toolchain. Python-Redlines 3.1.1 bundles Docxodus v17.0.0. Its `DocxDiff` algorithm
 models the document as an intermediate representation rather than a stream of runs,
 which lets it attribute a change to the exact paragraph, cell, row, or section it touched:
 
@@ -339,11 +341,30 @@ The 0.3.0-era warning that `detect_moves=True` needed `simplify_move_markup=True
 "unreadable content" dialog applied to `WmlComparer`'s move markup. It does not apply here —
 `DocxDiff` emits move markup natively and has no such mitigation, because it needs none.
 
+## Upgrading to 3.1.1
+
+3.1.1 is a bug-fix release with the same engine as 3.0.0 and 3.1.0, Docxodus v17.0.0, so
+comparison output is unchanged. If upgrading from 3.0.0 or earlier, also follow
+[Upgrading to 3.1.0](#upgrading-to-310), but install 3.1.1 rather than 3.1.0.
+
+1. **Install the matching wrapper and engine through the extra:**
+
+   ```bash
+   pip install --upgrade 'python-redlines[docxodus]==3.1.1'
+   ```
+
+   Update lockfiles or separately pinned companions to 3.1.1 as well.
+2. **The engine archive is only needed to extract the binary.** Constructing an engine used to
+   require the companion package's `_binaries/<rid>` archive even when the binary was already
+   extracted. An image that extracts the engine at build time can now delete the archive (about
+   45 MB for Docxodus on linux-x64). With neither the binary nor the archive present, the engine
+   still raises `EngineNotInstalledError`.
+
 ## Upgrading to 3.1.0
 
 3.1.0 bundles the same engine as 3.0.0, Docxodus v17.0.0, so comparison output is unchanged.
 If upgrading from 2.0.0 or earlier, also follow [Upgrading to 3.0.0](#upgrading-to-300), but
-install 3.1.0 rather than 3.0.0.
+install 3.1.1 rather than 3.0.0.
 
 1. **Install the matching wrapper and engine through the extra:**
 
@@ -399,7 +420,7 @@ setting is new.
 5. **Consider `minimum_anchor_word_count=2`** if your documents number their entries on
    separate lines; see [Numbered entries](#numbered-entries). It needs the 3.0.0 engine.
 
-If upgrading from 1.0.0 or earlier, also review the migration notes below, but use 3.1.0 for their installation commands and companion version pins.
+If upgrading from 1.0.0 or earlier, also review the migration notes below, but use 3.1.1 for their installation commands and companion version pins.
 
 ## Upgrading to 2.0.0
 
@@ -488,7 +509,9 @@ python-redlines/
 ```
 
 At runtime the wrapper finds its companion binary package via `importlib.resources`,
-extracts the platform archive once into the user cache directory, and runs it.
+extracts the platform archive once into the user cache directory, and runs it. Once the
+binary is extracted the archive is not read again, so an image that extracts at build time
+can delete it.
 
 ### Stdout Differences
 

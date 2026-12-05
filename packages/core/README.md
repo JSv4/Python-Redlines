@@ -37,6 +37,10 @@ version as the wrapper. For older releases, pin both packages explicitly (for
 example, `python-redlines[docxodus]==0.3.0` and
 `python-redlines-docxodus==0.3.0`). Existing published metadata is unchanged.
 
+3.1.1 keeps the 3.0.0 engine. An engine whose binary is already extracted no longer
+needs the companion package's platform archive, so an image that extracts the engine
+at build time can delete it. See [Upgrading to 3.1.1](https://github.com/JSv4/Python-Redlines#upgrading-to-311).
+
 3.1.0 keeps the 3.0.0 engine. It adds `PendingRevisionsWarning`, emitted when an
 input document carries pending tracked changes that the comparison will accept, and
 an engine now starts from a binary extracted ahead of time onto a read-only
