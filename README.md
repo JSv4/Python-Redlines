@@ -357,8 +357,23 @@ comparison output is unchanged. If upgrading from 3.0.0 or earlier, also follow
 2. **The engine archive is only needed to extract the binary.** Constructing an engine used to
    require the companion package's `_binaries/<rid>` archive even when the binary was already
    extracted. An image that extracts the engine at build time can now delete the archive (about
-   45 MB for Docxodus on linux-x64). With neither the binary nor the archive present, the engine
-   still raises `EngineNotInstalledError`.
+   45 MB for Docxodus on linux-x64), as long as the runtime finds the binary where the build put
+   it. By default an engine extracts into the current user's cache directory (on Linux, under
+   `XDG_CACHE_HOME` or `HOME`), so an image that builds as root and runs as another user looks
+   somewhere else at runtime. Pass the same `target_path` in both places, in a directory the
+   runtime user can read and execute from:
+
+   ```python
+   # Image build: extract the binary, then delete the companion package's _binaries/ archive.
+   DocxodusEngine(target_path="/opt/python-redlines")
+
+   # Runtime: the same target_path finds the extracted binary.
+   engine = DocxodusEngine(target_path="/opt/python-redlines")
+   ```
+
+   Unlike the default cache directory, `target_path` is not versioned: a binary already there is
+   used as is, so extract into it from a fresh image build rather than across upgrades. With
+   neither the binary nor the archive present, the engine still raises `EngineNotInstalledError`.
 
 ## Upgrading to 3.1.0
 
@@ -511,7 +526,8 @@ python-redlines/
 At runtime the wrapper finds its companion binary package via `importlib.resources`,
 extracts the platform archive once into the user cache directory, and runs it. Once the
 binary is extracted the archive is not read again, so an image that extracts at build time
-can delete it.
+can delete it if the build and the runtime use the same extraction directory; see
+[Upgrading to 3.1.1](#upgrading-to-311).
 
 ### Stdout Differences
 
