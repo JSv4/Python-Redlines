@@ -359,13 +359,17 @@ install 3.2.0 rather than the version they name.
    a document with a byte-identical copy of itself used to return it untouched, an earlier
    reviewer's pending changes included. Those changes are now accepted, as they are when the two
    documents differ by one word, and `run_redline` emits a `PendingRevisionsWarning` for them
-   ([JSv4/Docxodus#1894](https://github.com/JSv4/Docxodus/issues/1894)). Identical inputs without
-   pending changes still come back byte for byte.
+   ([JSv4/Docxodus#1894](https://github.com/JSv4/Docxodus/issues/1894)). The revision count on
+   stdout drops to match: it used to count those pending changes as revisions found, and now
+   reports none. Identical inputs without pending changes still come back byte for byte.
 3. **`stderr` can be set when a comparison succeeds.** For each input that carries pending tracked
    changes, the Docxodus engine now writes a note to stderr counting the changes it accepted, so
    `run_redline`'s third value is no longer `None` for those comparisons. The note names the input
-   by its path, which for an input passed as bytes is a temporary file. A failed comparison still
-   raises `EngineExecutionError`, so don't treat stderr output alone as a failure.
+   by its path, which for an input passed as bytes is a temporary file. It suggests the CLI's
+   `--preserve-input-revisions` flag, which `DocxodusEngine` does not pass in this release. A failed
+   comparison still raises `EngineExecutionError`, so don't treat stderr output alone as a failure.
+   The GitHub Action shows any engine stderr as a warning annotation on the file, so a changed
+   `.docx` with pending tracked changes now gets one.
 4. **Review redlines that use `minimum_anchor_word_count`.** With it set, an entry whose text is
    edited beside renumbered labels is now marked as a word edit, with the labels around it
    renumbered in place. It used to be deleted whole and inserted again
