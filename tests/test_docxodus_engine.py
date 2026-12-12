@@ -292,6 +292,7 @@ def test_docxodus_with_all_options(original_docx, modified_docx):
         detect_format_changes=False,
         conflate_spaces=False,
         date_time="2025-01-01T00:00:00Z",
+        preserve_input_revisions=True,
     )
     assert redline_output is not None
     assert len(redline_output) > 0
@@ -437,6 +438,7 @@ def test_build_command_with_all_flags():
         detect_format_changes=False,
         conflate_spaces=False,
         date_time="2025-01-01T00:00:00Z",
+        preserve_input_revisions=True,
     )
     assert "--author=Author" in cmd
     assert "--case-insensitive" in cmd
@@ -447,6 +449,7 @@ def test_build_command_with_all_flags():
     assert "--move-minimum-word-count=2" in cmd
     assert "--minimum-anchor-word-count=2" in cmd
     assert "--date-time=2025-01-01T00:00:00Z" in cmd
+    assert "--preserve-input-revisions" in cmd
 
 
 def test_build_command_passes_a_zero_minimum_anchor_word_count():
@@ -466,9 +469,11 @@ def test_build_command_false_bools_not_added():
         "Author", "/tmp/orig.docx", "/tmp/mod.docx", "/tmp/out.docx",
         detect_moves=False,
         case_insensitive=False,
+        preserve_input_revisions=False,
     )
     assert "--detect-moves" not in cmd
     assert "--case-insensitive" not in cmd
+    assert "--preserve-input-revisions" not in cmd
 
 
 def test_build_command_negatable_true_not_added():

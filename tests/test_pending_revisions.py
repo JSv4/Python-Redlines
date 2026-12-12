@@ -284,3 +284,65 @@ def test_warns_for_identical_inputs_too(engine_class, with_pending):
     with pytest.warns(PendingRevisionsWarning):
         redline, _, _ = engine.run_redline("Redline", with_pending, with_pending)
     assert authors(redline) == []
+
+
+@pytest.mark.parametrize("engine_class", [DocxodusEngine, XmlPowerToolsEngine])
+def test_only_docxodus_suggests_preserve_input_revisions(engine_class, with_pending, edited_with_pending):
+    engine = make_engine(engine_class)
+    with pytest.warns(PendingRevisionsWarning) as record:
+        engine.run_redline("Redline", with_pending, edited_with_pending)
+    [warning] = [w for w in record if w.category is PendingRevisionsWarning]
+    assert ("preserve_input_revisions=True" in str(warning.message)) == (engine_class is DocxodusEngine)
+
+
+# --- Keeping them: DocxodusEngine's preserve_input_revisions (issue #41) ---
+
+def pretty_printed(docx):
+    """*docx* with a newline between the elements of its main document, as some tools write it."""
+    output = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(docx)) as source, zipfile.ZipFile(output, "w") as archive:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename == "word/document.xml":
+                data = data.replace(b"><", b">\n<")
+            archive.writestr(item, data)
+    return output.getvalue()
+
+
+def test_preserve_input_revisions_keeps_the_earlier_reviewers_changes(with_pending, edited_with_pending):
+    """Pending changes in paragraphs the comparison leaves alone keep their author. The
+    warning still fires, because the setting keeps them only there."""
+    with pytest.warns(PendingRevisionsWarning,
+                      match=r"With preserve_input_revisions=True, DocxodusEngine keeps them"):
+        redline, _, _ = DocxodusEngine().run_redline(
+            "Redline", with_pending, edited_with_pending, preserve_input_revisions=True)
+    assert sorted(authors(redline)) == ["A. Counsel", "A. Counsel", "Redline", "Redline"]
+
+
+def test_preserve_input_revisions_still_accepts_changes_in_an_edited_paragraph():
+    """Docxodus keeps no pending change inside a paragraph the comparison edits. If an
+    upgrade starts keeping them, this fails and the warning's wording should change."""
+    original = template_document("Effective Date", INSERTION + "<w:r><w:t> Within 30 days.</w:t></w:r>")
+    modified = template_document("Effective Date", INSERTION + "<w:r><w:t> Within 60 days.</w:t></w:r>")
+    with pytest.warns(PendingRevisionsWarning):
+        redline, _, _ = DocxodusEngine().run_redline("Redline", original, modified, preserve_input_revisions=True)
+    assert "A. Counsel" not in authors(redline)
+    assert "Redline" in authors(redline)
+
+
+def test_preserve_input_revisions_returns_identical_inputs_unchanged(with_pending):
+    """Nothing is accepted, so nothing is warned about (JSv4/Docxodus#1894)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PendingRevisionsWarning)
+        redline, _, _ = DocxodusEngine().run_redline(
+            "Redline", with_pending, with_pending, preserve_input_revisions=True)
+    assert redline == with_pending
+
+
+@pytest.mark.xfail(strict=True, reason="JSv4/Docxodus#1938: a shared pending change is accepted "
+                                       "when the inputs' XML differs only in whitespace")
+def test_preserve_input_revisions_keeps_shared_changes_whatever_the_serialization(with_pending, edited_with_pending):
+    with pytest.warns(PendingRevisionsWarning):
+        redline, _, _ = DocxodusEngine().run_redline(
+            "Redline", pretty_printed(with_pending), edited_with_pending, preserve_input_revisions=True)
+    assert sorted(authors(redline)) == ["A. Counsel", "A. Counsel", "Redline", "Redline"]
