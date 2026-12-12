@@ -49,7 +49,8 @@ In both cases, `output[0]` will contain the byte content of the resulting redlin
 
 If either document already carries pending tracked changes, `run_redline` emits a
 `PendingRevisionsWarning`: the comparison accepts those changes first, so the redline does not
-keep them as the earlier reviewer's changes. See
+keep them as the earlier reviewer's changes. `DocxodusEngine` can keep some of them with
+`preserve_input_revisions=True`. See
 [Documents that already carry tracked changes](https://github.com/JSv4/Python-Redlines#documents-that-already-carry-tracked-changes).
 
 ### Step 3: Handle the Output
@@ -85,7 +86,7 @@ algorithm they configured — see
 ### See also
 
 - [Upgrading to 3.2.0](https://github.com/JSv4/Python-Redlines#upgrading-to-320) —
-  Docxodus v17.2.0, which accepts pending changes in identical inputs too and notes them on stderr
+  Docxodus v17.2.0, the `preserve_input_revisions` setting, and pending changes in identical inputs
 - [Upgrading to 3.1.1](https://github.com/JSv4/Python-Redlines#upgrading-to-311) —
   engines that no longer need the platform archive once the binary is extracted
 - [Upgrading to 3.1.0](https://github.com/JSv4/Python-Redlines#upgrading-to-310) —

@@ -1,3 +1,4 @@
+import filecmp
 import importlib.metadata
 import importlib.resources
 import logging
@@ -26,10 +27,12 @@ class EngineNotInstalledError(ImportError):
 
 
 class PendingRevisionsWarning(UserWarning):
-    """An input document carries pending tracked changes that the comparison will accept.
+    """An input document carries pending tracked changes that the comparison may accept.
 
-    Both engines compare the accepted view of each document, so the redline does not carry
-    those changes over as tracked changes by their original authors. Silence it with ``warnings.filterwarnings("ignore", category=PendingRevisionsWarning)``.
+    By default both engines compare the accepted view of each document, so the redline does
+    not carry those changes over as tracked changes by their original authors. With
+    ``preserve_input_revisions=True``, DocxodusEngine keeps some of them, but still accepts
+    the rest. Silence it with ``warnings.filterwarnings("ignore", category=PendingRevisionsWarning)``.
     """
 
 
@@ -292,11 +295,14 @@ class BaseEngine(object):
         If either document carries pending tracked changes, a PendingRevisionsWarning
         names it: the engine accepts those changes before comparing, so the redline
         does not keep them as tracked changes by their original authors.
+        DocxodusEngine's preserve_input_revisions=True keeps some of them; it warns
+        too, because it still accepts the rest.
 
         Additional keyword arguments are passed to _build_command() for engine-specific
         options. DocxodusEngine supports: case_insensitive, detect_moves,
         move_similarity_threshold, move_minimum_word_count, minimum_anchor_word_count,
-        detect_format_changes, conflate_spaces, date_time. It raises ValueError for
+        detect_format_changes, conflate_spaces, date_time, preserve_input_revisions.
+        It raises ValueError for
         unrecognised settings and for the WmlComparer-era settings removed in Docxodus
         v11.0.0 (engine, detail_threshold, simplify_move_markup). XmlPowerToolsEngine
         ignores kwargs.
@@ -313,7 +319,7 @@ class BaseEngine(object):
             modified_path = self._as_path(modified, scratch_files)
 
             command = self._build_command(author_tag, original_path, modified_path, target_path, **kwargs)
-            self._warn_about_pending_revisions(original_path, modified_path)
+            self._warn_about_pending_revisions(original_path, modified_path, kwargs)
 
             # Capture stdout and stderr
             try:
@@ -333,24 +339,36 @@ class BaseEngine(object):
         finally:
             self._cleanup_temp_files(scratch_files)
 
-    def _warn_about_pending_revisions(self, original_path, modified_path):
-        """Tell the caller that the comparison will accept the inputs' pending tracked
-        changes (issue #41). Called from run_redline, so stacklevel 3 is the caller."""
+    def _warn_about_pending_revisions(self, original_path, modified_path, settings):
+        """Tell the caller that the comparison will accept some or all of the inputs'
+        pending tracked changes (issue #41). Called from run_redline, so stacklevel 3 is
+        the caller."""
         found = [(side, parts)
                  for side, path in (('original', original_path), ('modified', modified_path))
                  if (parts := _pending_revision_parts(path))]
         if not found:
             return
+        if (self._returns_identical_inputs_unchanged(settings)
+                and filecmp.cmp(original_path, modified_path, shallow=False)):
+            return
 
         where = ' and the '.join(f"{side} document ({', '.join(parts)})" for side, parts in found)
         warnings.warn(
-            f"Pending tracked changes found in the {where}. {type(self).__name__} accepts every "
-            "pending change in both documents before comparing them, so the redline does not "
-            "carry them over as tracked changes by their original authors. "
-            "Accept or reject them before comparing if that history matters.",
+            f"Pending tracked changes found in the {where}. {self._pending_revisions_outcome(settings)}",
             PendingRevisionsWarning,
             stacklevel=3,
         )
+
+    def _returns_identical_inputs_unchanged(self, settings) -> bool:
+        """Whether, with these settings, the engine hands byte-identical inputs back as
+        they are, pending tracked changes included."""
+        return False
+
+    def _pending_revisions_outcome(self, settings) -> str:
+        """What the comparison does with the inputs' pending tracked changes, for the warning."""
+        return (f"{type(self).__name__} accepts every pending change in both documents before "
+                "comparing them, so the redline does not carry them over as tracked changes by "
+                "their original authors. Accept or reject them before comparing if that history matters.")
 
     def _as_path(self, document, scratch_files):
         """Return a filesystem path for *document*, writing bytes out if needed.
@@ -430,6 +448,7 @@ class DocxodusEngine(BaseEngine):
     _BOOL_FLAGS = [
         ('case_insensitive', '--case-insensitive'),
         ('detect_moves', '--detect-moves'),
+        ('preserve_input_revisions', '--preserve-input-revisions'),
     ]
 
     # Negatable flags (default True — --no- prefix disables)
@@ -445,6 +464,26 @@ class DocxodusEngine(BaseEngine):
         ('minimum_anchor_word_count', '--minimum-anchor-word-count'),
         ('date_time', '--date-time'),
     ]
+
+    def _returns_identical_inputs_unchanged(self, settings):
+        # Docxodus accepts the pending changes of identical inputs like any other pair's,
+        # unless asked to keep them; then it returns the document as it came
+        # (JSv4/Docxodus#1894).
+        return bool(settings.get('preserve_input_revisions'))
+
+    def _pending_revisions_outcome(self, settings):
+        if settings.get('preserve_input_revisions'):
+            return ("With preserve_input_revisions=True, DocxodusEngine keeps them as tracked "
+                    "changes by their original authors only where the comparison leaves a "
+                    "paragraph, header, footer or note unchanged, and in inserted paragraphs. "
+                    "Where the original has pending changes of its own, it keeps only those both "
+                    "documents carry identically. It accepts every other pending change before "
+                    "comparing.")
+        return ("DocxodusEngine accepts every pending change in both documents before comparing "
+                "them, so the redline does not carry them over as tracked changes by their "
+                "original authors. Accept or reject them before comparing if that history "
+                "matters, or pass preserve_input_revisions=True to keep those in paragraphs, "
+                "headers, footers and notes the comparison leaves unchanged.")
 
     @classmethod
     def _supported_kwargs(cls):

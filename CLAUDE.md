@@ -100,6 +100,13 @@ python -m build --wheel packages/docxodus      # needs an archive in _binaries/ 
    Docxodus accepts their pending changes like any other pair's (JSv4/Docxodus#1894), where
    earlier versions returned them untouched.
 
+   `DocxodusEngine`'s `preserve_input_revisions=True` (`--preserve-input-revisions`) keeps pending
+   changes only in blocks the comparison leaves unchanged or inserts, so it still warns, with wording for that
+   mode; only byte-identical inputs, which it returns as they came, are exempt. A strict xfail in
+   `tests/test_pending_revisions.py` tracks JSv4/Docxodus#1938 (a shared change is dropped when the
+   inputs' XML whitespace differs): when it starts passing, remove the xfail and the README's
+   known-issue note.
+
 2. **Binary packages** ship one platform archive under
    `src/<pkg>/_binaries/<rid>.tar.gz` (or `.zip` for Windows). The archive is
    gitignored; CI builds it. The hatchling build hook `hatch_build.py` reads which

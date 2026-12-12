@@ -246,7 +246,7 @@ See the [Quick Start](#quick-start) above for a minimal example, or the
 
 ### Documents that already carry tracked changes
 
-Both engines compare the two documents as if every pending tracked change in them had been
+By default, both engines compare the two documents as if every pending tracked change in them had been
 accepted. So if either document still carries another reviewer's
 unaccepted insertions, deletions or formatting changes, the redline does not keep them as that
 reviewer's tracked changes. Changes both documents share become plain text, a pending deletion
@@ -263,7 +263,9 @@ PendingRevisionsWarning: Pending tracked changes found in the original document
 documents before comparing them, ...
 ```
 
-If the earlier review history matters, accept or reject those changes yourself before comparing.
+If the earlier review history matters, accept or reject those changes yourself before comparing,
+or have `DocxodusEngine` keep some of them; see
+[Keeping the earlier reviewer's changes](#keeping-the-earlier-reviewers-changes).
 If it doesn't, silence the warning:
 
 ```python
@@ -277,6 +279,40 @@ Byte-identical inputs are no exception: their pending changes are accepted and w
 (Before 3.2.0, `DocxodusEngine` returned identical inputs untouched, pending changes included.)
 `DocxodusEngine` also writes a note to stderr, returned as `run_redline`'s third value, counting
 the changes it accepted in each input.
+
+#### Keeping the earlier reviewer's changes
+
+Since 3.2.0, `DocxodusEngine` can carry pending changes into the redline as tracked changes under
+their own author and date:
+
+```python
+redline_bytes, stdout, stderr = DocxodusEngine().run_redline(
+    "Reviewer", original, modified, preserve_input_revisions=True,
+)
+```
+
+It keeps them only in some places, and accepts the rest as before:
+
+- It keeps them where the comparison leaves a paragraph, header, footer or note unchanged, and in
+  paragraphs the modified document inserts. A pending change inside a paragraph that the
+  comparison marks as edited is still accepted.
+- If the original has pending changes of its own, a pending change in the modified document is
+  kept only where both documents carry the same change.
+- Reject All on the redline also rejects the changes it kept, so it gives the original with its
+  pending changes rejected, where by default it gives the original with them accepted. Accept All
+  still gives the modified document with its pending changes accepted.
+
+Because some pending changes can still be accepted, `PendingRevisionsWarning` still fires in this
+mode, worded for it. Byte-identical inputs come back exactly as they are, pending changes and all,
+without a warning.
+
+**Known issue:** whether both documents carry "the same change" currently depends on how their
+XML is written. If one document has whitespace between its XML elements and the other doesn't, a
+pending change both share is accepted rather than kept, with no further notice
+([JSv4/Docxodus#1938](https://github.com/JSv4/Docxodus/issues/1938)). python-docx, for one, saves
+without that whitespace, so editing a pretty-printed document with it triggers this. Two documents
+whose XML is written the same way, such as two saved by Word, are not affected. Until it is fixed,
+check the redline for the earlier reviewer's changes if they matter.
 
 ## Comparison Settings (DocxodusEngine only)
 
@@ -306,6 +342,7 @@ redline_bytes, stdout, stderr = engine.run_redline(
 | `detect_format_changes` | bool | `True` | Detect block-level formatting changes |
 | `conflate_spaces` | bool | `True` | Treat breaking/non-breaking spaces the same |
 | `date_time` | str | now | Custom ISO 8601 timestamp for revisions |
+| `preserve_input_revisions` | bool | `False` | Keep some of the inputs' pending tracked changes under their own authors; see [Keeping the earlier reviewer's changes](#keeping-the-earlier-reviewers-changes) |
 
 Anything else raises `ValueError`, including a misspelled setting name. Passing a setting to
 `XmlPowerToolsEngine` is still silently ignored — it has never accepted any.
@@ -344,9 +381,9 @@ The 0.3.0-era warning that `detect_moves=True` needed `simplify_move_markup=True
 
 ## Upgrading to 3.2.0
 
-3.2.0 bundles Docxodus v17.2.0, up from v17.0.0. Call signatures and settings are unchanged. If
-upgrading from 3.1.0 or earlier, also follow the sections below for each release you skip, but
-install 3.2.0 rather than the version they name.
+3.2.0 bundles Docxodus v17.2.0, up from v17.0.0. Existing calls and settings work unchanged, and
+one setting is new. If upgrading from 3.1.0 or earlier, also follow the sections below for each
+release you skip, but install 3.2.0 rather than the version they name.
 
 1. **Install the matching wrapper and engine through the extra:**
 
@@ -366,12 +403,16 @@ install 3.2.0 rather than the version they name.
    changes, the Docxodus engine now writes a note to stderr counting the changes it accepted, so
    `run_redline`'s third value is no longer `None` for those comparisons. The note names the input
    by its path, which for an input passed as bytes is a temporary file. It suggests the CLI's
-   `--preserve-input-revisions` flag, which `DocxodusEngine` does not pass in this release. A failed
-   comparison still raises `EngineExecutionError`, so don't treat stderr output alone as a failure.
-   The GitHub Action shows any engine stderr as a warning annotation on the file, so each pair it
-   compares that carries pending tracked changes now gets one. (It compares only modified or
-   renamed files whose contents differ, and an explicit pair.)
-4. **Review redlines that use `minimum_anchor_word_count`.** With it set, an entry whose text is
+   `--preserve-input-revisions` flag, which `DocxodusEngine` takes as `preserve_input_revisions=True`
+   (item 4). A failed comparison still raises `EngineExecutionError`, so don't treat stderr output
+   alone as a failure. The GitHub Action shows any engine stderr as a warning annotation on the file,
+   so each pair it compares that carries pending tracked changes now gets one. (It compares only
+   modified or renamed files whose contents differ, and an explicit pair.)
+4. **Consider `preserve_input_revisions=True`** if your inputs carry another reviewer's pending
+   changes and you want the redline to keep them under that reviewer's name. It keeps them only
+   where the comparison leaves their paragraph unchanged, and Reject All then rejects them too; see
+   [Keeping the earlier reviewer's changes](#keeping-the-earlier-reviewers-changes) (#41).
+5. **Review redlines that use `minimum_anchor_word_count`.** With it set, an entry whose text is
    edited beside renumbered labels is now marked as a word edit, with the labels around it
    renumbered in place. It used to be deleted whole and inserted again
    ([JSv4/Docxodus#1892](https://github.com/JSv4/Docxodus/issues/1892)).
