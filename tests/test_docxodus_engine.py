@@ -7,7 +7,7 @@ import pytest
 
 from python_redlines.engines import DocxodusEngine
 
-# Measured against the Docxodus v17.0.0 binary on tests/fixtures/. Docxodus
+# Measured against the Docxodus v17.2.0 binary on tests/fixtures/. Docxodus
 # v11.0.0 removed WmlComparer, so DocxDiff is the only algorithm; the count is
 # neither the 9 the old default reported nor the 11 the old opt-in reported.
 EXPECTED_REVISIONS = 10
@@ -32,13 +32,24 @@ W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 NS = {"w": W_NS}
 
 
+TAB, BR = "<tab>", "<br>"
+
+
 def make_document(template_docx, *paragraphs):
-    """A copy of *template_docx* whose body is exactly these plain paragraphs."""
+    """A copy of *template_docx* whose body is exactly these paragraphs. Each is a string,
+    or a list of runs: strings, or TAB / BR for a tab or a line break."""
     document = ET.Element(f"{{{W_NS}}}document")
     body = ET.SubElement(document, f"{{{W_NS}}}body")
-    for text in paragraphs:
-        run = ET.SubElement(ET.SubElement(body, f"{{{W_NS}}}p"), f"{{{W_NS}}}r")
-        ET.SubElement(run, f"{{{W_NS}}}t").text = text
+    for runs in paragraphs:
+        paragraph = ET.SubElement(body, f"{{{W_NS}}}p")
+        for item in [runs] if isinstance(runs, str) else runs:
+            run = ET.SubElement(paragraph, f"{{{W_NS}}}r")
+            if item in (TAB, BR):
+                ET.SubElement(run, f"{{{W_NS}}}{item.strip('<>')}")
+            else:
+                text = ET.SubElement(run, f"{{{W_NS}}}t")
+                text.text = item
+                text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
 
     output = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(template_docx)) as template:
@@ -114,6 +125,65 @@ def test_docxodus_marks_a_single_changed_cjk_character(original_docx):
     document = document_root(redline)
     assert joined_text(document, ".//w:delText") == "三"
     assert joined_text(document, ".//w:ins//w:t") == "一"
+
+
+# --- Tabs and line breaks beside kept ones (issue #40) ---
+
+_INSERTED = {f"{{{W_NS}}}ins", f"{{{W_NS}}}moveTo"}
+_DELETED = {f"{{{W_NS}}}del", f"{{{W_NS}}}moveFrom"}
+_PROPERTIES = {f"{{{W_NS}}}pPr", f"{{{W_NS}}}rPr"}
+
+
+def resolved_paragraphs(redline, accept):
+    """The redline's body with every tracked change accepted (or rejected), as each
+    paragraph's runs in make_document's form. Paragraphs left empty are dropped, so a
+    paragraph replaced whole reads as the one that remains."""
+    def runs(element, inserted, deleted, out):
+        for child in element:
+            if child.tag in _PROPERTIES:  # tab stops and paragraph-mark revisions live here
+                continue
+            child_inserted = inserted or child.tag in _INSERTED
+            child_deleted = deleted or child.tag in _DELETED
+            if child_deleted if accept else child_inserted:
+                continue
+            local = child.tag.rsplit("}", 1)[-1]
+            if local in ("t", "delText"):
+                if out and out[-1] not in (TAB, BR):
+                    out[-1] += child.text or ""
+                else:
+                    out.append(child.text or "")
+            elif local == "tab":
+                out.append(TAB)
+            elif local in ("br", "cr"):
+                out.append(BR)
+            else:
+                runs(child, child_inserted, child_deleted, out)
+        return out
+
+    paragraphs = [runs(p, False, False, []) for p in document_root(redline).iter(f"{{{W_NS}}}p")]
+    return [p for p in paragraphs if p]
+
+
+TAB_AND_BREAK_EDITS = {
+    # The report: a kept tab, tab and break before a removed tab and an edited name.
+    "issue-40": (["By:", TAB, TAB, BR, TAB, "Jane Roe, President"],
+                 ["By:", TAB, TAB, BR, "Name: Jane Roe", TAB]),
+    "tab-removed": (["By:", TAB, TAB, "Jane Roe"], ["By:", TAB, "Jane Roe"]),
+    "tab-added": (["By:", TAB, "Jane Roe"], ["By:", TAB, TAB, "Jane Roe"]),
+    "break-removed": (["By:", BR, BR, "Jane Roe"], ["By:", BR, "Jane Roe"]),
+    "break-added": (["By:", BR, "Jane Roe"], ["By:", BR, BR, "Jane Roe"]),
+    "tab-removed-and-text-edited": (["By:", TAB, TAB, "Jane Roe"], ["By:", TAB, "John Doe"]),
+}
+
+
+@pytest.mark.parametrize("old,new", TAB_AND_BREAK_EDITS.values(), ids=TAB_AND_BREAK_EDITS.keys())
+def test_tabs_and_breaks_round_trip_through_accept_and_reject_all(original_docx, old, new):
+    """Docxodus before v15.0.0 marked kept tabs and breaks as deleted too, so Reject All
+    repeated them (#40, JSv4/Docxodus#1421). Pinned upstream by JSv4/Docxodus#1896."""
+    redline, _, _ = DocxodusEngine().run_redline(
+        "Reviewer", make_document(original_docx, old), make_document(original_docx, new))
+    assert resolved_paragraphs(redline, accept=False) == [old]
+    assert resolved_paragraphs(redline, accept=True) == [new]
 
 
 # --- Minimum anchor word count (new in Docxodus v17.0.0) ---

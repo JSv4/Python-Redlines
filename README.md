@@ -45,11 +45,10 @@ with open("redline.docx", "wb") as f:
 That's the whole thing. The rest of this README covers the other engines, comparison
 settings, and how the packages are built and distributed.
 
-Version 3.1.1 bundles Docxodus v17.0.0, the same engine as 3.0.0. It no longer needs the engine
-archive once the binary is extracted; see [Upgrading to 3.1.1](#upgrading-to-311). Since 3.1.0 the library
-warns when a document already carries tracked changes; see [Upgrading to 3.1.0](#upgrading-to-310).
-Comparison output differs from 2.0.0; see [Upgrading to 3.0.0](#upgrading-to-300) before updating
-an older deployment.
+Version 3.2.0 bundles Docxodus v17.2.0, up from v17.0.0; see [Upgrading to 3.2.0](#upgrading-to-320).
+Since 3.1.1 an engine no longer needs its archive once the binary is extracted, and since 3.1.0 the
+library warns when a document already carries tracked changes. Comparison output differs from 2.0.0;
+see [Upgrading to 3.0.0](#upgrading-to-300) before updating an older deployment.
 
 ### ⚠️ Breaking in 1.0.0: `WmlComparer` is gone; DocxDiff is the only algorithm
 
@@ -170,7 +169,7 @@ argument raises `ValueError`.
 ### 1. `DocxodusEngine` — the default
 
 **[Docxodus](https://github.com/JSv4/Docxodus)** is an actively-maintained .NET 10.0 document
-toolchain. Python-Redlines 3.1.1 bundles Docxodus v17.0.0. Its `DocxDiff` algorithm
+toolchain. Python-Redlines 3.2.0 bundles Docxodus v17.2.0. Its `DocxDiff` algorithm
 models the document as an intermediate representation rather than a stream of runs,
 which lets it attribute a change to the exact paragraph, cell, row, or section it touched:
 
@@ -274,8 +273,10 @@ from python_redlines import PendingRevisionsWarning
 warnings.filterwarnings("ignore", category=PendingRevisionsWarning)
 ```
 
-`DocxodusEngine` returns byte-identical inputs untouched, pending changes included, so it does
-not warn for those.
+Byte-identical inputs are no exception: their pending changes are accepted and warned about too.
+(Before 3.2.0, `DocxodusEngine` returned identical inputs untouched, pending changes included.)
+`DocxodusEngine` also writes a note to stderr, returned as `run_redline`'s third value, counting
+the changes it accepted in each input.
 
 ## Comparison Settings (DocxodusEngine only)
 
@@ -341,11 +342,50 @@ The 0.3.0-era warning that `detect_moves=True` needed `simplify_move_markup=True
 "unreadable content" dialog applied to `WmlComparer`'s move markup. It does not apply here —
 `DocxDiff` emits move markup natively and has no such mitigation, because it needs none.
 
+## Upgrading to 3.2.0
+
+3.2.0 bundles Docxodus v17.2.0, up from v17.0.0. Call signatures and settings are unchanged. If
+upgrading from 3.1.0 or earlier, also follow the sections below for each release you skip, but
+install 3.2.0 rather than the version they name.
+
+1. **Install the matching wrapper and engine through the extra:**
+
+   ```bash
+   pip install --upgrade 'python-redlines[docxodus]==3.2.0'
+   ```
+
+   Update lockfiles or separately pinned companions to 3.2.0 as well.
+2. **Identical inputs with pending tracked changes are compared like any other pair.** Comparing
+   a document with a byte-identical copy of itself used to return it untouched, an earlier
+   reviewer's pending changes included. Those changes are now accepted, as they are when the two
+   documents differ by one word, and `run_redline` emits a `PendingRevisionsWarning` for them
+   ([JSv4/Docxodus#1894](https://github.com/JSv4/Docxodus/issues/1894)). The revision count on
+   stdout drops to match: it used to count those pending changes as revisions found, and now
+   reports none. Identical inputs without pending changes still come back byte for byte.
+3. **`stderr` can be set when a comparison succeeds.** For each input that carries pending tracked
+   changes, the Docxodus engine now writes a note to stderr counting the changes it accepted, so
+   `run_redline`'s third value is no longer `None` for those comparisons. The note names the input
+   by its path, which for an input passed as bytes is a temporary file. It suggests the CLI's
+   `--preserve-input-revisions` flag, which `DocxodusEngine` does not pass in this release. A failed
+   comparison still raises `EngineExecutionError`, so don't treat stderr output alone as a failure.
+   The GitHub Action shows any engine stderr as a warning annotation on the file, so each pair it
+   compares that carries pending tracked changes now gets one. (It compares only modified or
+   renamed files whose contents differ, and an explicit pair.)
+4. **Review redlines that use `minimum_anchor_word_count`.** With it set, an entry whose text is
+   edited beside renumbered labels is now marked as a word edit, with the labels around it
+   renumbered in place. It used to be deleted whole and inserted again
+   ([JSv4/Docxodus#1892](https://github.com/JSv4/Docxodus/issues/1892)).
+
+The project's fixture still reports 10 revisions. A new regression test pins the Reject All round
+trip for tabs and line breaks added or removed beside kept ones (#40), which Docxodus has handled
+correctly since v15.0.0, bundled from 3.0.0. See the Docxodus
+[changelog](https://github.com/JSv4/Docxodus/blob/v17.2.0/CHANGELOG.md) for 17.1.0–17.2.0.
+
 ## Upgrading to 3.1.1
 
 3.1.1 is a bug-fix release with the same engine as 3.0.0 and 3.1.0, Docxodus v17.0.0, so
 comparison output is unchanged. If upgrading from 3.0.0 or earlier, also follow
-[Upgrading to 3.1.0](#upgrading-to-310), but install 3.1.1 rather than 3.1.0.
+[Upgrading to 3.1.0](#upgrading-to-310), but install 3.2.0 rather than 3.1.0.
 
 1. **Install the matching wrapper and engine through the extra:**
 
@@ -379,7 +419,7 @@ comparison output is unchanged. If upgrading from 3.0.0 or earlier, also follow
 
 3.1.0 bundles the same engine as 3.0.0, Docxodus v17.0.0, so comparison output is unchanged.
 If upgrading from 2.0.0 or earlier, also follow [Upgrading to 3.0.0](#upgrading-to-300), but
-install 3.1.1 rather than 3.0.0.
+install 3.2.0 rather than 3.0.0.
 
 1. **Install the matching wrapper and engine through the extra:**
 
@@ -435,7 +475,7 @@ setting is new.
 5. **Consider `minimum_anchor_word_count=2`** if your documents number their entries on
    separate lines; see [Numbered entries](#numbered-entries). It needs the 3.0.0 engine.
 
-If upgrading from 1.0.0 or earlier, also review the migration notes below, but use 3.1.1 for their installation commands and companion version pins.
+If upgrading from 1.0.0 or earlier, also review the migration notes below, but use 3.2.0 for their installation commands and companion version pins.
 
 ## Upgrading to 2.0.0
 

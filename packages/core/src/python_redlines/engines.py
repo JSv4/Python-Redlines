@@ -1,4 +1,3 @@
-import filecmp
 import importlib.metadata
 import importlib.resources
 import logging
@@ -197,10 +196,6 @@ class BaseEngine(object):
     BINARY_BASE_NAME: str = NotImplemented
     EXTRA_NAME: str = NotImplemented
 
-    # Whether the engine hands byte-identical inputs back untouched, pending tracked
-    # changes included, instead of comparing them.
-    _RETURNS_IDENTICAL_INPUTS_UNCHANGED = False
-
     def __init__(self, target_path: Optional[str] = None):
         self.target_path = target_path
         self.extracted_binaries_path = self._resolve_binary()
@@ -346,8 +341,6 @@ class BaseEngine(object):
                  if (parts := _pending_revision_parts(path))]
         if not found:
             return
-        if self._RETURNS_IDENTICAL_INPUTS_UNCHANGED and filecmp.cmp(original_path, modified_path, shallow=False):
-            return
 
         where = ' and the '.join(f"{side} document ({', '.join(parts)})" for side, parts in found)
         warnings.warn(
@@ -410,11 +403,6 @@ class DocxodusEngine(BaseEngine):
     BINARY_PACKAGE = 'python_redlines_docxodus'
     BINARY_BASE_NAME = 'redline'
     EXTRA_NAME = 'docxodus'
-
-    # Docxodus skips the comparison for byte-identical inputs and returns the document
-    # as it came, pending changes and all (JSv4/Docxodus#1894), so there is nothing to
-    # warn about. tests/test_pending_revisions.py pins this against the bundled binary.
-    _RETURNS_IDENTICAL_INPUTS_UNCHANGED = True
 
     # Settings that died with WmlComparer in Docxodus v11.0.0. They are rejected
     # rather than dropped, because dropping them would not be a breaking change
