@@ -368,8 +368,9 @@ install 3.2.0 rather than the version they name.
    by its path, which for an input passed as bytes is a temporary file. It suggests the CLI's
    `--preserve-input-revisions` flag, which `DocxodusEngine` does not pass in this release. A failed
    comparison still raises `EngineExecutionError`, so don't treat stderr output alone as a failure.
-   The GitHub Action shows any engine stderr as a warning annotation on the file, so a changed
-   `.docx` with pending tracked changes now gets one.
+   The GitHub Action shows any engine stderr as a warning annotation on the file, so each pair it
+   compares that carries pending tracked changes now gets one. (It compares only modified or
+   renamed files whose contents differ, and an explicit pair.)
 4. **Review redlines that use `minimum_anchor_word_count`.** With it set, an entry whose text is
    edited beside renumbered labels is now marked as a word edit, with the labels around it
    renumbered in place. It used to be deleted whole and inserted again
