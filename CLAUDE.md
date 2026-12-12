@@ -9,7 +9,7 @@ Python-Redlines generates `.docx` redline/tracked-changes documents by comparing
 Two comparison engines are available:
 - **XmlPowerToolsEngine** — wraps Open-XML-PowerTools WmlComparer (original engine).
   Deprecated as of 1.0.0: instantiating it emits a `DeprecationWarning`. Still published.
-- **DocxodusEngine** — wraps Docxodus v17.0.0, a modernized .NET 10.0 fork with better move detection.
+- **DocxodusEngine** — wraps Docxodus v17.2.0, a modernized .NET 10.0 fork with better move detection.
   Runs `DocxDiff`, its only algorithm — Docxodus v11.0.0 deleted `WmlComparer`.
 
 ## Monorepo structure — three published packages
@@ -96,10 +96,9 @@ python -m build --wheel packages/docxodus      # needs an archive in _binaries/ 
    `BaseEngine.run_redline` emits `PendingRevisionsWarning` (issue #41) when either input
    carries pending tracked changes in the parts both engines accept before comparing: the
    main document and its headers, footers, footnotes, endnotes and styles, found by walking
-   relationships rather than guessing part names. `DocxodusEngine` is exempt for byte-identical
-   inputs, which Docxodus returns untouched (JSv4/Docxodus#1894). `tests/test_pending_revisions.py`
-   pins that against the bundled binary, so after a submodule bump a failure there means the
-   exemption has to go.
+   relationships rather than guessing part names. Byte-identical inputs warn too: since v17.2.0
+   Docxodus accepts their pending changes like any other pair's (JSv4/Docxodus#1894), where
+   earlier versions returned them untouched.
 
 2. **Binary packages** ship one platform archive under
    `src/<pkg>/_binaries/<rid>.tar.gz` (or `.zip` for Windows). The archive is

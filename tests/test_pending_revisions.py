@@ -276,19 +276,11 @@ def test_no_warning_without_pending_changes(engine_class):
         engine.run_redline("Redline", "tests/fixtures/original.docx", "tests/fixtures/modified.docx")
 
 
-def test_docxodus_returns_identical_inputs_unchanged_without_warning(with_pending):
-    """Docxodus skips the comparison for byte-identical inputs and hands the document
-    back with its pending changes intact (JSv4/Docxodus#1894). If a Docxodus upgrade
-    starts accepting them here too, this fails and the exemption must go."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", PendingRevisionsWarning)
-        redline, _, _ = DocxodusEngine().run_redline("Redline", with_pending, with_pending)
-    assert authors(redline) == ["A. Counsel", "A. Counsel"]
-
-
-def test_xmlpowertools_warns_for_identical_inputs_too(with_pending):
-    """WmlComparer accepts pending changes even when the two documents are identical."""
-    engine = make_engine(XmlPowerToolsEngine)
+@pytest.mark.parametrize("engine_class", [DocxodusEngine, XmlPowerToolsEngine])
+def test_warns_for_identical_inputs_too(engine_class, with_pending):
+    """Byte-identical inputs have their pending changes accepted like any other pair.
+    Docxodus before v17.2.0 returned them untouched instead (JSv4/Docxodus#1894)."""
+    engine = make_engine(engine_class)
     with pytest.warns(PendingRevisionsWarning):
         redline, _, _ = engine.run_redline("Redline", with_pending, with_pending)
     assert authors(redline) == []
