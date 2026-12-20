@@ -37,7 +37,7 @@ version as the wrapper. For older releases, pin both packages explicitly (for
 example, `python-redlines[docxodus]==0.3.0` and
 `python-redlines-docxodus==0.3.0`). Existing published metadata is unchanged.
 
-3.2.0 bundles Docxodus v17.2.0 and adds one setting, `preserve_input_revisions`, which
+3.2.0 bundles Docxodus v17.3.0 and adds one setting, `preserve_input_revisions`, which
 keeps some of the inputs' pending tracked changes under their own authors. Byte-identical
 inputs that carry pending tracked changes now have them accepted and warned about like
 any other pair, and the engine notes accepted changes on stderr. See

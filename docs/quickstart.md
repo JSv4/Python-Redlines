@@ -86,7 +86,7 @@ algorithm they configured — see
 ### See also
 
 - [Upgrading to 3.2.0](https://github.com/JSv4/Python-Redlines#upgrading-to-320) —
-  Docxodus v17.2.0, the `preserve_input_revisions` setting, and pending changes in identical inputs
+  Docxodus v17.3.0, the `preserve_input_revisions` setting, and pending changes in identical inputs
 - [Upgrading to 3.1.1](https://github.com/JSv4/Python-Redlines#upgrading-to-311) —
   engines that no longer need the platform archive once the binary is extracted
 - [Upgrading to 3.1.0](https://github.com/JSv4/Python-Redlines#upgrading-to-310) —
