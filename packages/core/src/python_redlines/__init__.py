@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2024-present U.N. Owen <void@some.where>
+# SPDX-FileCopyrightText: 2024-present John Scrudato IV
 #
 # SPDX-License-Identifier: MIT
 
