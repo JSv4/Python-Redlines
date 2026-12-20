@@ -7,7 +7,7 @@ import pytest
 
 from python_redlines.engines import DocxodusEngine
 
-# Measured against the Docxodus v17.2.0 binary on tests/fixtures/. Docxodus
+# Measured against the Docxodus v17.3.0 binary on tests/fixtures/. Docxodus
 # v11.0.0 removed WmlComparer, so DocxDiff is the only algorithm; the count is
 # neither the 9 the old default reported nor the 11 the old opt-in reported.
 EXPECTED_REVISIONS = 10

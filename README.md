@@ -45,7 +45,7 @@ with open("redline.docx", "wb") as f:
 That's the whole thing. The rest of this README covers the other engines, comparison
 settings, and how the packages are built and distributed.
 
-Version 3.2.0 bundles Docxodus v17.2.0, up from v17.0.0; see [Upgrading to 3.2.0](#upgrading-to-320).
+Version 3.2.0 bundles Docxodus v17.3.0, up from v17.0.0; see [Upgrading to 3.2.0](#upgrading-to-320).
 Since 3.1.1 an engine no longer needs its archive once the binary is extracted, and since 3.1.0 the
 library warns when a document already carries tracked changes. Comparison output differs from 2.0.0;
 see [Upgrading to 3.0.0](#upgrading-to-300) before updating an older deployment.
@@ -169,7 +169,7 @@ argument raises `ValueError`.
 ### 1. `DocxodusEngine` — the default
 
 **[Docxodus](https://github.com/JSv4/Docxodus)** is an actively-maintained .NET 10.0 document
-toolchain. Python-Redlines 3.2.0 bundles Docxodus v17.2.0. Its `DocxDiff` algorithm
+toolchain. Python-Redlines 3.2.0 bundles Docxodus v17.3.0. Its `DocxDiff` algorithm
 models the document as an intermediate representation rather than a stream of runs,
 which lets it attribute a change to the exact paragraph, cell, row, or section it touched:
 
@@ -306,13 +306,10 @@ Because some pending changes can still be accepted, `PendingRevisionsWarning` st
 mode, worded for it. Byte-identical inputs come back exactly as they are, pending changes and all,
 without a warning.
 
-**Known issue:** whether both documents carry "the same change" currently depends on how their
-XML is written. If one document has whitespace between its XML elements and the other doesn't, a
-pending change both share is accepted rather than kept, with no further notice
-([JSv4/Docxodus#1938](https://github.com/JSv4/Docxodus/issues/1938)). python-docx, for one, saves
-without that whitespace, so editing a pretty-printed document with it triggers this. Two documents
-whose XML is written the same way, such as two saved by Word, are not affected. Until it is fixed,
-check the redline for the earlier reviewer's changes if they matter.
+Docxodus recognizes shared changes even if a tool such as python-docx rewrites the indentation
+between XML elements. Spaces in the text itself still count. When an unrelated paragraph changes,
+a shared tracked move keeps both its start and end markers, including those Word puts just after
+a paragraph ([#41](https://github.com/JSv4/Python-Redlines/issues/41)).
 
 ## Comparison Settings (DocxodusEngine only)
 
@@ -381,7 +378,7 @@ The 0.3.0-era warning that `detect_moves=True` needed `simplify_move_markup=True
 
 ## Upgrading to 3.2.0
 
-3.2.0 bundles Docxodus v17.2.0, up from v17.0.0. Existing calls and settings work unchanged, and
+3.2.0 bundles Docxodus v17.3.0, up from v17.0.0. Existing calls and settings work unchanged, and
 one setting is new. If upgrading from 3.1.0 or earlier, also follow the sections below for each
 release you skip, but install 3.2.0 rather than the version they name.
 
@@ -410,17 +407,20 @@ release you skip, but install 3.2.0 rather than the version they name.
    modified or renamed files whose contents differ, and an explicit pair.)
 4. **Consider `preserve_input_revisions=True`** if your inputs carry another reviewer's pending
    changes and you want the redline to keep them under that reviewer's name. It keeps them only
-   where the comparison leaves their paragraph unchanged, and Reject All then rejects them too; see
+   in unchanged or inserted paragraphs. Reject All rejects those earlier changes too. See
    [Keeping the earlier reviewer's changes](#keeping-the-earlier-reviewers-changes) (#41).
 5. **Review redlines that use `minimum_anchor_word_count`.** With it set, an entry whose text is
    edited beside renumbered labels is now marked as a word edit, with the labels around it
    renumbered in place. It used to be deleted whole and inserted again
    ([JSv4/Docxodus#1892](https://github.com/JSv4/Docxodus/issues/1892)).
+6. **Check revision counts for lists and styles.** Differences in XML indentation alone no longer
+   generate formatting changes when a tool rewrites the numbering or styles part
+   ([JSv4/Docxodus#1939](https://github.com/JSv4/Docxodus/issues/1939)).
 
 The project's fixture still reports 10 revisions. A new regression test pins the Reject All round
 trip for tabs and line breaks added or removed beside kept ones (#40), which Docxodus has handled
 correctly since v15.0.0, bundled from 3.0.0. See the Docxodus
-[changelog](https://github.com/JSv4/Docxodus/blob/v17.2.0/CHANGELOG.md) for 17.1.0–17.2.0.
+[changelog](https://github.com/JSv4/Docxodus/blob/v17.3.0/CHANGELOG.md) for 17.1.0–17.3.0.
 
 ## Upgrading to 3.1.1
 

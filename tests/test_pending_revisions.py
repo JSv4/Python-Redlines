@@ -1,12 +1,13 @@
 """Inputs that already carry pending tracked changes (issue #41).
 
-Both engines accept every pending change in both documents before comparing them, so
+By default both engines accept every pending change in both documents before comparing them, so
 the redline does not carry those changes over as tracked changes by their original
 authors. run_redline warns when that is about to happen.
 """
 import io
 import re
 import warnings
+import xml.etree.ElementTree as ET
 import zipfile
 
 import pytest
@@ -203,11 +204,14 @@ def make_engine(engine_class):
 
 
 def template_document(term, *pending):
-    """The fixture's original.docx (it has the styles part WmlComparer needs) with a
-    three-paragraph body: one sentence naming *term*, then *pending* paragraphs."""
-    w_ns = TRANSITIONAL[0]
+    """One sentence naming *term*, then *pending* paragraphs."""
     paragraphs = [f"<w:r><w:t>Deliver by the {term}.</w:t></w:r>", *pending]
-    body = "".join(f"<w:p>{runs}</w:p>" for runs in paragraphs)
+    return template_with_body("".join(f"<w:p>{runs}</w:p>" for runs in paragraphs))
+
+
+def template_with_body(body):
+    """Replace the fixture's body, retaining the styles part WmlComparer needs."""
+    w_ns = TRANSITIONAL[0]
     document = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 f'<w:document xmlns:w="{w_ns}"><w:body>{body}</w:body></w:document>').encode()
     output = io.BytesIO()
@@ -242,7 +246,7 @@ def test_pending_revisions_warning_is_a_public_user_warning():
 def test_warns_when_both_documents_have_pending_changes(engine_class, with_pending, edited_with_pending):
     engine = make_engine(engine_class)
     with pytest.warns(PendingRevisionsWarning) as record:
-        redline, _, _ = engine.run_redline("Redline", with_pending, edited_with_pending)
+        redline, _, stderr = engine.run_redline("Redline", with_pending, edited_with_pending)
 
     [warning] = [w for w in record if w.category is PendingRevisionsWarning]
     message = str(warning.message)
@@ -254,6 +258,9 @@ def test_warns_when_both_documents_have_pending_changes(engine_class, with_pendi
     # What the warning is about: the earlier reviewer's changes did not survive.
     assert "A. Counsel" not in authors(redline)
     assert "Redline" in authors(redline)
+    if engine_class is DocxodusEngine:
+        # The CLI reports accepted changes once per input (JSv4/Docxodus#1895).
+        assert stderr.count("2 pending tracked change") == 2
 
 
 @pytest.mark.parametrize("side", ["original", "modified"])
@@ -339,10 +346,46 @@ def test_preserve_input_revisions_returns_identical_inputs_unchanged(with_pendin
     assert redline == with_pending
 
 
-@pytest.mark.xfail(strict=True, reason="JSv4/Docxodus#1938: a shared pending change is accepted "
-                                       "when the inputs' XML differs only in whitespace")
-def test_preserve_input_revisions_keeps_shared_changes_whatever_the_serialization(with_pending, edited_with_pending):
+def test_preserve_input_revisions_ignores_xml_indentation(with_pending, edited_with_pending):
+    """Re-saving with python-docx can remove whitespace between elements (JSv4/Docxodus#1938)."""
     with pytest.warns(PendingRevisionsWarning):
         redline, _, _ = DocxodusEngine().run_redline(
             "Redline", pretty_printed(with_pending), edited_with_pending, preserve_input_revisions=True)
     assert sorted(authors(redline)) == ["A. Counsel", "A. Counsel", "Redline", "Redline"]
+
+
+def test_preserve_input_revisions_keeps_move_ends_after_paragraphs():
+    """Word can close each half of a tracked move just outside its paragraph (JSv4/Docxodus#1992)."""
+    def moved_paragraph(kind, range_id):
+        return (f'<w:p><w:{kind}RangeStart w:id="{range_id}" w:name="clause" {PRIOR}/>'
+                f'<w:{kind} w:id="{range_id + 1}" {PRIOR}>{PLAIN}</w:{kind}></w:p>'
+                f'<w:{kind}RangeEnd w:id="{range_id}"/>')
+
+    def draft(day):
+        return template_with_body(
+            f"<w:p><w:r><w:t>Deliver by {day}.</w:t></w:r></w:p>"
+            + moved_paragraph("moveFrom", 5)
+            + "<w:p><w:r><w:t>Keep this clause in place.</w:t></w:r></w:p>"
+            + moved_paragraph("moveTo", 8))
+
+    with pytest.warns(PendingRevisionsWarning):
+        redline, _, _ = DocxodusEngine().run_redline(
+            "Redline", draft("Monday"), draft("Tuesday"), preserve_input_revisions=True)
+    assert authors(redline) == ["Redline", "Redline"]
+    w = f"{{{TRANSITIONAL[0]}}}"
+    with zipfile.ZipFile(io.BytesIO(redline)) as archive:
+        body = ET.fromstring(archive.read("word/document.xml")).find(w + "body")
+    move_names = set()
+    for kind in ("moveFrom", "moveTo"):
+        start, = body.iter(w + kind + "RangeStart")
+        end, = body.findall(w + kind + "RangeEnd")
+        assert start.attrib[w + "id"] == end.attrib[w + "id"]
+        move_names.add(start.attrib[w + "name"])
+        end_index = list(body).index(end)
+        assert end_index > 0
+        paragraph = body[end_index - 1]
+        assert paragraph.tag == w + "p" and start in paragraph
+        move = paragraph.find(w + kind)
+        assert move.attrib[w + "author"] == "A. Counsel"
+        assert "".join(move.itertext()) == "Plain text."
+    assert len(move_names) == 1
